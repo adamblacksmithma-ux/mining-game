@@ -96,11 +96,11 @@ var PIERCE_KEEP=.5;               // ทะลุสิ่งกีดขวา�
 var BOOM_R=70;                    // รัศมีระเบิดกระสุนดำ (พิกเซล) ปรับได้ตรงนี้
 var N_UNA=3;                      // จำนวนอูนาต่อด่าน
 var AM={
-  red:{id:'red',n:'แดง',e:'🔴',c:'#e53935',dmg:500,pen:1,ab:'ไม่มีความสามารถ',ar:'เจาะเกราะเบา'},
+  red:{id:'red',n:'แดง',e:'🔴',c:'#e53935',dmg:700,pen:1,ab:'ไม่มีความสามารถ',ar:'เจาะเกราะเบา'},
   blue:{id:'blue',n:'ฟ้า',e:'🔵',c:'#2f80ff',dmg:200,pen:1,ab:'แตะ: แตกเป็น 3 นัด',ar:'เจาะเกราะเบา'},
   yellow:{id:'yellow',n:'เหลือง',e:'🟡',c:'#ffd23a',dmg:200,pen:2,ab:'แตะ: พุ่งเร็ว +50 ดาเมจเบา',ar:'เจาะเกราะกลาง'},
   black:{id:'black',n:'ดำ',e:'⚫',c:'#2b2b2b',dmg:10,dd:'100',pen:3,ab:'แตะ: ระเบิดวงกว้าง',ar:'เจาะ Anti-Tank'},
-  white:{id:'white',n:'ขาว',e:'⚪',c:'#ffffff',dmg:10,dd:'10000',drop:10000,pen:1,ab:'แตะ: ปล่อยกระสุนทิ้งแนวดิ่ง (แคบมาก เจาะทะลุแนวดิ่ง)',ar:'เจาะเกราะเบา'},
+  white:{id:'white',n:'ขาว',e:'⚪',c:'#ffffff',dmg:10,dd:'1000',drop:1000,pen:3,ab:'แตะ: ปล่อยกระสุนทิ้งแนวดิ่ง (แคบมาก เจาะทะลุแนวดิ่ง · ต้องแตะภายใน 2 วิ ไม่งั้นกระสุนหาย)',ar:'เจาะ Anti-Tank'},
   eagle:{id:'eagle',n:'อินทรี',e:'🦅',c:'#8d6e63',dmg:0,dd:'500',pen:3,ab:'แตะ: เรียกอินทรีโฉบลง (ไม่แตะ = โผล่เองเมื่อปลาชน)',ar:'เจาะ Anti-Tank · เลือกแล้วได้นัดเดียว'}
 };
 var ORDER=['red','blue','yellow','black','white','eagle'];
@@ -392,6 +392,7 @@ function step(){
     projs=projs.filter(function(b){
       if(b.dead)return false;
       b.slow=(Math.hypot(b.velocity.x,b.velocity.y)<.4&&b.position.y>GY-30)?b.slow+1:0;
+      if(b.am.id==='white'&&!b.used&&steps-b.born>120){spark(b.position.x,b.position.y,'#fff');rm(b);return false}
       if(b.slow>60||steps-b.born>720){rm(b);return false}
       return true;
     });
