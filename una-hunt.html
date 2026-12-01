@@ -79,6 +79,7 @@ body>*{position:relative;z-index:1}
   <div id="list"></div>
   <div class="acts">
     <button id="snd" class="p" onclick="sendHook()" hidden>📨 ส่งผลเข้าห้อง Discord</button>
+    <button id="retry" hidden onclick="submitResult()">🔁 ส่งผลอีกครั้ง</button>
     <button class="p" onclick="copySum()">📋 คัดลอกสรุป ไปวางในแชท</button>
     <button onclick="again()">เล่นอีกครั้ง</button>
   </div>
@@ -93,6 +94,10 @@ body>*{position:relative;z-index:1}
 var COOL=6;                       // คูลดาวน์ (ชั่วโมง) 0 = ไม่มี (ใส่ 0 ตอนทดสอบ) นับตั้งแต่กดเริ่มเล่น
 var BLOCK_HP=100;                 // เลือดของกระจก/ไม้/หิน
 var PIERCE_KEEP=.5;               // ทะลุสิ่งกีดขวาง 1 ชิ้น พลังกระสุนเหลือเท่าไร (ยกเว้นสีเหลือง) 1 = ไม่ลด
+var HUNT_API='https://una-bot.adamblacksmithma.workers.dev';   // ที่อยู่ Worker ของอูนา
+var TOKEN_MODE=/github\.io$/.test(location.hostname);          // เปิดบน GitHub Pages = ต้องเล่นผ่านลิงก์ส่วนตัวจาก /hunt
+var TOKEN=new URLSearchParams(location.search).get('t'),SID='',LEVEL_UNAS=null;
+if(TOKEN_MODE){COOL=0;var _nm=document.getElementById('nm');if(_nm)_nm.style.display='none'}
 var BOOM_R=70;                    // รัศมีระเบิดกระสุนดำ (พิกเซล) ปรับได้ตรงนี้
 var N_UNA=3;                      // จำนวนอูนาต่อด่าน
 var AM={
@@ -162,7 +167,7 @@ var SFX={
 function sfx(n){if(sndOn&&ac&&SFX[n])SFX[n]()}
 function tg(){sndOn=!sndOn;var m=document.getElementById('mu');if(m)m.textContent=sndOn?'🔊':'🔇';if(sndOn)sfx('click')}
 function jolt(){try{cv.animate([{transform:'translate(0,0)'},{transform:'translate(-7px,3px)'},{transform:'translate(6px,-4px)'},{transform:'translate(-3px,2px)'},{transform:'translate(0,0)'}],{duration:280});if(navigator.vibrate)navigator.vibrate(50)}catch(e){}}
-document.getElementById('cchip').textContent=COOL?'⏳ เล่นได้ทุก '+COOL+' ชั่วโมง':'⏳ ไม่มีคูลดาวน์';
+document.getElementById('cchip').textContent=TOKEN_MODE?'⏳ ล่าได้ทุก 6 ชม. (ผูกบัญชี Discord)':(COOL?'⏳ เล่นได้ทุก '+COOL+' ชั่วโมง':'⏳ ไม่มีคูลดาวน์');
 
 // ---------- หน้าเลือกกระสุน ----------
 (function(){
@@ -180,13 +185,14 @@ function renderSlots(){
   var s='',i;
   for(i=0;i<3;i++)s+=(picks[i]?AM[picks[i]].e:'➕')+' ';
   $('slots').textContent=picks[0]==='eagle'?'🦅 (นัดเดียว)':s;$('go').disabled=!ready();
+  if(TOKEN_MODE&&!TOKEN){$('cd').textContent='🔒 ต้องเล่นผ่านลิงก์ส่วนตัว: พิมพ์ /hunt ในดิสเพื่อขอลิงก์';$('go').disabled=true}
 }
 function ready(){return picks.length===3||(picks.length===1&&picks[0]==='eagle')}
 function pickAm(id){initAudio();if(id==='eagle'){picks=['eagle']}else{if(picks[0]==='eagle')picks=[];if(picks.length>=3)return;picks.push(id)}renderSlots();sfx('pick')}
 function clearPick(){picks=[];renderSlots();sfx('click')}
 function cdLeft(){try{var l=+localStorage.getItem('lastHunt')||0;return Math.max(0,l+COOL*3600000-Date.now())}catch(e){return 0}}
 function fmt(ms){var m=Math.ceil(ms/60000),h=Math.floor(m/60);return (h?h+' ชม. ':'')+(m%60)+' นาที'}
-function showCd(){var l=cdLeft();$('cd').textContent=l>0?'⏳ เล่นได้อีกครั้งในอีก '+fmt(l):'';return l}
+function showCd(){if(TOKEN_MODE)return 0;var l=cdLeft();$('cd').textContent=l>0?'⏳ เล่นได้อีกครั้งในอีก '+fmt(l):'';return l}
 showCd();
 
 // ---------- สร้างด่านสุ่ม ----------
@@ -194,9 +200,9 @@ function pickMat(){var r=Math.random();return r<.25?'glass':r<.6?'wood':'stone'}
 function addBlock(x,y,w,h,m){
   var b=Bodies.rectangle(x,y,w,h,{density:MAT[m].den,friction:.7,restitution:.05});
   b.g='block';b.m=m;b.hp=BLOCK_HP;b.max=BLOCK_HP;b.flash=0;Composite.add(world,b);return b}
-function addUna(x,y,k){
+function addUna(x,y,k,idx,v){
   var u=UNA[k],b=Bodies.circle(x,y,u.r,{density:.0025,friction:.6,restitution:.1});
-  b.g='una';b.k=k;b.hp=u.hp;b.max=u.hp;b.rw=u.rw;b.flash=0;Composite.add(world,b)}
+  b.g='una';b.k=k;b.hp=u.hp;b.max=u.hp;b.rw=v?[v,v]:u.rw;b.idx=idx;b.flash=0;Composite.add(world,b)}
 function rollUna(){
   var t=0,k,x;for(k in UNA)t+=UNA[k].w;x=Math.random()*t;
   for(k in UNA){x-=UNA[k].w;if(x<0)return k}return 'n'}
@@ -214,7 +220,7 @@ function buildLevel(){
     }
   });
   slots.sort(function(){return Math.random()-.5});
-  for(var i=0;i<Math.min(N_UNA,slots.length);i++)addUna(slots[i][0],slots[i][1],rollUna());
+  for(var i=0;i<Math.min(N_UNA,slots.length);i++){var lu=LEVEL_UNAS&&LEVEL_UNAS[i];addUna(slots[i][0],slots[i][1],lu?lu.k:rollUna(),i,lu?lu.v:0)}
   bodies().forEach(function(b){b.ox=b.position.x;b.oy=b.position.y});
 }
 // สร้างด่าน แล้วทดสอบว่าตั้งนิ่งจริง ถ้าพังหรือยังสั่นอยู่ จะสุ่มด่านใหม่ (สูงสุด 8 ครั้ง)
@@ -247,7 +253,7 @@ function kill(b){
   spark(b.position.x,b.position.y,b.g==='una'?'#fff':MAT[b.m].c);
   if(b.g==='block')sfx(b.m);
   if(b.g==='una'){
-    var v=rnd(b.rw[0],b.rw[1]);coins+=v;kills.push({k:b.k,v:v});
+    var v=rnd(b.rw[0],b.rw[1]);coins+=v;kills.push({k:b.k,v:v,i:b.idx});
     pops.push({t:'+'+v+' 🪙',x:b.position.x,y:b.position.y,l:60});hud();
     sfx('una');setTimeout(function(){sfx('coin')},180);jolt();
   }
@@ -335,8 +341,22 @@ function useAb(p){
 function startGame(){
   if(showCd()>0||!ready())return;
   initAudio();sfx('click');
-  try{localStorage.setItem('lastHunt',Date.now())}catch(e){}
-  player=$('nm').value.trim()||'ไม่ระบุชื่อ';
+  if(!TOKEN_MODE){beginGame();return}
+  if(!TOKEN){$('cd').textContent='🔒 ต้องเล่นผ่านลิงก์ส่วนตัว: พิมพ์ /hunt ในดิสเพื่อขอลิงก์';return}
+  $('go').disabled=true;$('cd').textContent='กำลังตรวจลิงก์...';
+  fetch(HUNT_API+'/hunt/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({t:TOKEN})})
+    .then(function(r){return r.json()})
+    .then(function(r){
+      if(!r.ok){$('cd').textContent='❌ '+(r.err||'เริ่มเกมไม่ได้');return}
+      SID=r.sid;LEVEL_UNAS=r.unas;player=r.name||'ผู้เล่น';$('cd').textContent='';beginGame();
+    })
+    .catch(function(){$('cd').textContent='❌ เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองกดเริ่มใหม่อีกครั้ง';$('go').disabled=false});
+}
+function beginGame(){
+  if(!TOKEN_MODE){
+    try{localStorage.setItem('lastHunt',Date.now())}catch(e){}
+    player=$('nm').value.trim()||'ไม่ระบุชื่อ';
+  }
   coins=0;kills=[];shotIdx=0;projs=[];parts=[];pops=[];bombs=[];eagles=[];
   newLevel();
   $('s1').hidden=true;$('s3').hidden=true;$('s2').hidden=false;
@@ -369,9 +389,18 @@ function endGame(){
   if(!kills.length)h='<div class="row"><span>ไม่ได้ล้มอูนาเลย</span><span>😢</span></div>';
   h+='<div class="row"><span>กระสุน</span><span>'+picks.map(function(i){return AM[i].e}).join(' ')+'</span></div>';
   $('list').innerHTML=h;$('cmsg').textContent='';$('box').hidden=true;
-  var sb=$('snd');sb.hidden=!hasHook();sb.disabled=false;sb.textContent='📨 ส่งผลเข้าห้อง Discord';
+  var sb=$('snd');sb.hidden=TOKEN_MODE||!hasHook();sb.disabled=false;sb.textContent='📨 ส่งผลเข้าห้อง Discord';
+  $('retry').hidden=true;
+  if(TOKEN_MODE)submitResult();
 }
-function again(){picks=[];renderSlots();$('s3').hidden=true;$('s1').hidden=false;showCd()}
+function submitResult(){
+  var m=$('cmsg');m.textContent='กำลังส่งผลเข้าห้อง Discord...';$('retry').hidden=true;
+  fetch(HUNT_API+'/hunt/finish',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sid:SID,done:kills.map(function(k){return k.i}),ammo:picks.map(function(i){return AM[i].e}).join(' ')})})
+    .then(function(r){return r.json()})
+    .then(function(r){if(r.ok){m.textContent='✅ ส่งผลเข้าห้อง Discord แล้ว'}else{m.textContent='❌ '+(r.err||'ส่งไม่สำเร็จ');$('retry').hidden=false}})
+    .catch(function(){m.textContent='❌ ส่งไม่สำเร็จ (เช็กอินเทอร์เน็ต)';$('retry').hidden=false});
+}
+function again(){if(TOKEN_MODE){TOKEN=null;SID=''}picks=[];renderSlots();$('s3').hidden=true;$('s1').hidden=false;showCd()}
 
 // ---------- ลูปเกม ----------
 function loop(t){
