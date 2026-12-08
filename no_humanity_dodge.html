@@ -236,6 +236,147 @@
       function playLaserFireSfx() { playTone(340, 110, 0.22, 'sawtooth', 0.14); }
       function playCrashSfx() { playTone(160, 38, 0.45, 'sawtooth', 0.22); }
 
+      // --- MEGALOVANIA CHIPTUNE BGM SYNTHESIZER (Toby Fox Style, 120 BPM) ---
+      const NOTE_FREQ = {
+        Bb1: 58.27, B1: 61.74, C2: 65.41, D2: 73.42, F2: 87.31, G2: 98.00, A2: 110.00,
+        Bb2: 116.54, B2: 123.47, C3: 130.81, D3: 146.83, F3: 174.61, G3: 196.00, A3: 220.00,
+        Bb3: 233.08, B3: 246.94, C4: 261.63, D4: 293.66, F4: 349.23, G4: 392.00, 'G#4': 415.30, A4: 440.00,
+        C5: 523.25, D5: 587.33
+      };
+
+      // 16th-note steps at 120 BPM (125 ms per step)
+      const MEGA_LEAD = [
+        // Bar 1 (D)
+        'D4','D4','D5',null, 'A4',null,null,'G#4', null,'G4',null,'F4', null,'D4','F4','G4',
+        // Bar 2 (C)
+        'C4','C4','D5',null, 'A4',null,null,'G#4', null,'G4',null,'F4', null,'D4','F4','G4',
+        // Bar 3 (B)
+        'B3','B3','D5',null, 'A4',null,null,'G#4', null,'G4',null,'F4', null,'D4','F4','G4',
+        // Bar 4 (Bb)
+        'Bb3','Bb3','D5',null, 'A4',null,null,'G#4', null,'G4',null,'F4', null,'D4','F4','G4',
+        // Bar 5-8 (Repeat with full drums & bass!)
+        'D4','D4','D5',null, 'A4',null,null,'G#4', null,'G4',null,'F4', null,'D4','F4','G4',
+        'C4','C4','D5',null, 'A4',null,null,'G#4', null,'G4',null,'F4', null,'D4','F4','G4',
+        'B3','B3','D5',null, 'A4',null,null,'G#4', null,'G4',null,'F4', null,'D4','F4','G4',
+        'Bb3','Bb3','D5',null, 'A4',null,null,'G#4', null,'G4',null,'F4', null,'D4','F4','G4',
+        // Bar 9-12 (Bridge phrase)
+        'F4',null,'F4',null, 'F4',null,'F4',null, 'D4',null,'D4',null, null,null,null,null,
+        'F4',null,'F4',null, 'F4',null,'G4',null, 'G#4',null,'G4','F4', 'D4','F4','G4',null,
+        'F4',null,'F4',null, 'F4',null,'G4',null, 'G#4',null,'A4',null, 'C5',null,'A4',null,
+        'D5',null,'D5',null, 'D5','A4','D5','C5', 'A4',null,null,null, null,null,null,null
+      ];
+
+      const MEGA_BASS = [
+        // Bars 1-4 (Light intro bass)
+        'D2',null,null,null, 'D3',null,null,null, 'D2',null,null,null, 'D3',null,null,null,
+        'C2',null,null,null, 'C3',null,null,null, 'C2',null,null,null, 'C3',null,null,null,
+        'B1',null,null,null, 'B2',null,null,null, 'B1',null,null,null, 'B2',null,null,null,
+        'Bb1',null,null,null,'Bb2',null,null,null,'Bb1',null,null,null,'Bb2',null,null,null,
+        // Bars 5-8 (Driving 8th-note octave bass)
+        'D2',null,'D3',null, 'D2',null,'D3',null, 'D2',null,'D3',null, 'D2',null,'D3',null,
+        'C2',null,'C3',null, 'C2',null,'C3',null, 'C2',null,'C3',null, 'C2',null,'C3',null,
+        'B1',null,'B2',null, 'B1',null,'B2',null, 'B1',null,'B2',null, 'B1',null,'B2',null,
+        'Bb1',null,'Bb2',null,'Bb1',null,'Bb2',null,'Bb1',null,'Bb2',null,'Bb1',null,'Bb2',null,
+        // Bars 9-12 (Bridge bass)
+        'Bb1',null,'Bb2',null,'Bb1',null,'Bb2',null,'C2',null,'C3',null, 'C2',null,'C3',null,
+        'D2',null,'D3',null, 'D2',null,'D3',null, 'D2',null,'D3',null, 'D2',null,'D3',null,
+        'Bb1',null,'Bb2',null,'C2',null,'C3',null, 'F2',null,'F3',null, 'G2',null,'G3',null,
+        'A2',null,'A3',null, 'A2',null,'A3',null, 'D2',null,'D3',null, 'A2',null,null,null
+      ];
+
+      let bgmTimer = null;
+      let bgmStep = 0;
+      let bgmPlaying = false;
+
+      function playBgmStep() {
+        if (!bgmPlaying || isMuted) return;
+        const ctx = ensureAudio();
+        if (!ctx) return;
+
+        const now = ctx.currentTime;
+        const idx = bgmStep % MEGA_LEAD.length;
+        const leadNote = MEGA_LEAD[idx];
+        const bassNote = MEGA_BASS[idx];
+        const barIdx = Math.floor(idx / 16);
+
+        // Sharp Square/Saw Lead (Megalovania style)
+        if (leadNote && NOTE_FREQ[leadNote]) {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(NOTE_FREQ[leadNote], now);
+          gain.gain.setValueAtTime(0.045, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.115);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        }
+
+        // Punchy Bass
+        if (bassNote && NOTE_FREQ[bassNote]) {
+          const bOsc = ctx.createOscillator();
+          const bGain = ctx.createGain();
+          bOsc.type = 'sawtooth';
+          bOsc.frequency.setValueAtTime(NOTE_FREQ[bassNote], now);
+          bGain.gain.setValueAtTime(0.055, now);
+          bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+          bOsc.connect(bGain);
+          bGain.connect(ctx.destination);
+          bOsc.start(now);
+          bOsc.stop(now + 0.115);
+        }
+
+        // Drums kick in from Bar 5 onwards (indices >= 64)
+        if (barIdx >= 4) {
+          // Kick on 0, 8
+          if (idx % 8 === 0) {
+            const kOsc = ctx.createOscillator();
+            const kGain = ctx.createGain();
+            kOsc.type = 'sine';
+            kOsc.frequency.setValueAtTime(135, now);
+            kOsc.frequency.exponentialRampToValueAtTime(40, now + 0.08);
+            kGain.gain.setValueAtTime(0.08, now);
+            kGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+            kOsc.connect(kGain);
+            kGain.connect(ctx.destination);
+            kOsc.start(now);
+            kOsc.stop(now + 0.095);
+          }
+          // Snare snap on 4, 12
+          if (idx % 8 === 4) {
+            const sOsc = ctx.createOscillator();
+            const sGain = ctx.createGain();
+            sOsc.type = 'triangle';
+            sOsc.frequency.setValueAtTime(280, now);
+            sOsc.frequency.exponentialRampToValueAtTime(110, now + 0.06);
+            sGain.gain.setValueAtTime(0.055, now);
+            sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+            sOsc.connect(sGain);
+            sGain.connect(ctx.destination);
+            sOsc.start(now);
+            sOsc.stop(now + 0.075);
+          }
+        }
+
+        bgmStep++;
+      }
+
+      function startBgm() {
+        if (bgmTimer) return;
+        bgmPlaying = true;
+        // 120 BPM -> 1 sixteenth note = 125 ms
+        bgmTimer = setInterval(playBgmStep, 125);
+      }
+
+      function stopBgm() {
+        bgmPlaying = false;
+        if (bgmTimer) {
+          clearInterval(bgmTimer);
+          bgmTimer = null;
+        }
+      }
+
       // --- ANTI-CHEAT SIGNATURE ---
       const SECRET_SALT = 'NO_HUMANITY_DODGE_V1_1567657096986632202';
       function signRun(rec) {
@@ -386,6 +527,10 @@
         bunnies: [],
         meteors: [],
         lasers: [],
+        slasher: null,
+        rifts: [],
+        slashWaves: [],
+        storms: [],
         coins: [],
         particles: [],
         floatingTexts: [],
@@ -395,6 +540,8 @@
         nextWaveTimer: 0,
         nextSpiralTimer: 0,
         nextLaserTimer: 4.0,
+        nextSlasherTimer: 1.0,
+        nextStormTimer: 1.0,
         nextBunnyTimer: 2.5,
         nextMeteorTimer: 6.0,
         nextCoinTimer: 3.2,
@@ -403,8 +550,8 @@
 
       function getPhase(sec) {
         if (sec < 10) return { num: 1, name: 'Phase 1: วอร์มอัพ', color: '#38bdf8' };
-        if (sec < 22) return { num: 2, name: 'Phase 2: พายุกระสุน', color: '#c084fc' };
-        if (sec < 38) return { num: 3, name: 'Phase 3: เลเซอร์มรณะ', color: '#f59e0b' };
+        if (sec < 22) return { num: 2, name: 'Phase 2: นักดาบฉีกมิติ', color: '#c084fc' };
+        if (sec < 38) return { num: 3, name: 'Phase 3: เลเซอร์ & พายุ', color: '#f59e0b' };
         return { num: 4, name: 'Phase 4: NO HUMANITY!', color: '#f43f5e' };
       }
 
@@ -473,6 +620,32 @@
         return Math.hypot(px - (x1 + t * (x2 - x1)), py - (y1 + t * (y2 - y1)));
       }
 
+      // --- PHASE 1 COOL SWORDMASTER SLASHER (Box Split + Rapid Slashes) ---
+      function spawnPhase1Slasher() {
+        const sx = 80 + Math.random() * (WORLD_W - 160);
+        const sy = 70 + Math.random() * (WORLD_H - 180);
+        // Random angle to slice the arena box in two!
+        const splitAngle = (Math.random() - 0.5) * 1.4 + (Math.random() < 0.5 ? 0 : Math.PI * 0.5);
+        const len = Math.hypot(WORLD_W, WORLD_H);
+        const cx = WORLD_W * (0.35 + Math.random() * 0.3);
+        const cy = WORLD_H * (0.35 + Math.random() * 0.3);
+
+        game.slasher = {
+          x: sx,
+          y: sy,
+          state: 'charge_split', // charge_split -> rapid_slashes -> leave
+          timer: 1.15,
+          rapidCount: 0,
+          maxRapid: 5,
+          splitX1: cx - Math.cos(splitAngle) * len,
+          splitY1: cy - Math.sin(splitAngle) * len,
+          splitX2: cx + Math.cos(splitAngle) * len,
+          splitY2: cy + Math.sin(splitAngle) * len,
+          splitAngle: splitAngle
+        };
+        playLaserWarnSfx();
+      }
+
       function spawnGoldCoin() {
         game.coins.push({
           x: 55 + Math.random() * (WORLD_W - 110),
@@ -493,6 +666,7 @@
       function startRun() {
         if (!(playerName || '').trim()) { startOverlay.classList.remove('hidden'); playerNameInput.focus(); return; }
         ensureAudio();
+        startBgm();
         syncCanvasSize();
         const cfg = DIFF_CONFIG[selectedDiff];
         game.running = true;
@@ -510,6 +684,10 @@
         game.bunnies = [];
         game.meteors = [];
         game.lasers = [];
+        game.slasher = null;
+        game.rifts = [];
+        game.slashWaves = [];
+        game.storms = [];
         game.coins = [];
         game.particles = [];
         game.floatingTexts = [];
@@ -519,6 +697,8 @@
         game.nextWaveTimer = 0.6;
         game.nextSpiralTimer = 2.0;
         game.nextLaserTimer = 5.5;
+        game.nextSlasherTimer = 0.2;
+        game.nextStormTimer = 0.6;
         game.nextBunnyTimer = 2.5;
         game.nextMeteorTimer = 7.0;
         game.nextCoinTimer = 3.0;
@@ -579,11 +759,115 @@
         game.player.trail.push({ x: game.player.x, y: game.player.y });
         if (game.player.trail.length > 10) game.player.trail.shift();
 
+        // Cool Swordmaster: spawns starting around 10s (Phase 2), splits the box, then rapid-slashes!
+        if (game.elapsedSec >= 10 && phase.num <= 3 && !game.slasher) {
+          game.nextSlasherTimer -= dt;
+          if (game.nextSlasherTimer <= 0) {
+            spawnPhase1Slasher();
+            game.nextSlasherTimer = phase.num === 2 ? 1.5 : 6.0;
+          }
+        }
+
+        if (game.slasher) {
+          const sl = game.slasher;
+          sl.timer -= dt;
+          if (sl.state === 'charge_split' && sl.timer <= 0) {
+            // Execute huge box-splitting dimension slash!
+            playLaserFireSfx();
+            game.rifts.push({
+              x1: sl.splitX1, y1: sl.splitY1,
+              x2: sl.splitX2, y2: sl.splitY2,
+              angle: sl.splitAngle,
+              life: 1.4,
+              maxLife: 1.4,
+              activeTime: 0.25,
+              width: 18
+            });
+            // Spawn spark particles along the cut
+            for (let k = 0; k < 14; k++) {
+              const t = 0.2 + Math.random() * 0.6;
+              const px = sl.splitX1 + (sl.splitX2 - sl.splitX1) * t;
+              const py = sl.splitY1 + (sl.splitY2 - sl.splitY1) * t;
+              if (px >= 0 && px <= WORLD_W && py >= 0 && py <= WORLD_H) {
+                spawnParticles(px, py, '#38bdf8', 2);
+              }
+            }
+            sl.state = 'rapid_slashes';
+            sl.timer = 0.35;
+          } else if (sl.state === 'rapid_slashes' && sl.timer <= 0) {
+            // Dash to a random spot near the action and unleash rapid-fire slash waves!
+            sl.x = 60 + Math.random() * (WORLD_W - 120);
+            sl.y = 60 + Math.random() * (WORLD_H - 120);
+            const aim = Math.atan2(game.player.y - sl.y, game.player.x - sl.x);
+            playTone(720, 240, 0.09, 'sawtooth', 0.11);
+            for (let w = -1; w <= 1; w++) {
+              const a = aim + w * 0.28;
+              const spd = 240 + sl.rapidCount * 20;
+              game.slashWaves.push({
+                x: sl.x,
+                y: sl.y,
+                vx: Math.cos(a) * spd,
+                vy: Math.sin(a) * spd,
+                angle: a,
+                r: 14,
+                grazed: false
+              });
+            }
+            spawnParticles(sl.x, sl.y, '#f43f5e', 8);
+            sl.rapidCount += 1;
+            if (sl.rapidCount >= sl.maxRapid) {
+              sl.state = 'leave';
+              sl.timer = 0.4;
+            } else {
+              sl.timer = 0.36; // Rapid-fire interval!
+            }
+          } else if (sl.state === 'leave' && sl.timer <= 0) {
+            spawnParticles(sl.x, sl.y, '#38bdf8', 12);
+            game.slasher = null;
+          }
+        }
+
+        // Update Dimension Rifts (box-splitting cuts)
+        for (let i = game.rifts.length - 1; i >= 0; i--) {
+          const rf = game.rifts[i];
+          rf.life -= dt;
+          if (rf.activeTime > 0) {
+            rf.activeTime -= dt;
+            if (pointToSegmentDist(game.player.x, game.player.y, rf.x1, rf.y1, rf.x2, rf.y2) < (rf.width / 2 + game.player.hitR - 2)) {
+              triggerGameOver();
+              return;
+            }
+          }
+          if (rf.life <= 0) game.rifts.splice(i, 1);
+        }
+
+        // Update Rapid Slash Waves
+        for (let i = game.slashWaves.length - 1; i >= 0; i--) {
+          const sw = game.slashWaves[i];
+          sw.x += sw.vx * dt;
+          sw.y += sw.vy * dt;
+          if (sw.x < -40 || sw.x > WORLD_W + 40 || sw.y < -40 || sw.y > WORLD_H + 40) {
+            game.slashWaves.splice(i, 1);
+            continue;
+          }
+          const dist = Math.hypot(sw.x - game.player.x, sw.y - game.player.y);
+          if (dist < sw.r * 0.72 + game.player.hitR) {
+            triggerGameOver();
+            return;
+          }
+          if (!sw.grazed && dist < sw.r + game.player.grazeR) {
+            sw.grazed = true;
+            game.grazeCount += 1;
+            playGrazeSfx();
+            game.floatingTexts.push({ x: game.player.x, y: game.player.y - 18, text: 'GRAZE +5 🪙', color: '#e879f9', alpha: 1 });
+          }
+        }
+
         // Spawners
         const intensity = 1 + Math.min(2.2, game.elapsedSec * 0.032) * cfg.rate;
 
-        game.nextWaveTimer -= dt;
-        if (game.nextWaveTimer <= 0) {
+        if (phase.num !== 2) game.nextWaveTimer -= dt;
+        if (phase.num !== 2 && game.nextWaveTimer <= 0) {
           const edge = Math.floor(Math.random() * 4);
           let sx, sy;
           if (edge === 0) { sx = Math.random() * WORLD_W; sy = -12; }
@@ -610,8 +894,8 @@
           game.nextWaveTimer = phase.num === 4 ? Math.max(0.18, 0.48 - (game.elapsedSec - 38) * 0.008) : Math.max(0.32, 1.35 / intensity);
         }
 
-        // Touhou center spiral emitter (Phase 2+)
-        if (phase.num >= 2) {
+        // Touhou center spiral emitter (Phase 3+)
+        if (phase.num >= 3) {
           game.nextSpiralTimer -= dt;
           if (game.nextSpiralTimer <= 0) {
             game.spiralAngle += 0.42;
@@ -625,8 +909,8 @@
           }
         }
 
-        // Warning Laser Beams (switches to crisscrossing diagonal lines in Phase 4!)
-        if (game.elapsedSec >= 5) {
+        // Warning Laser Beams (Starts in Phase 3: >= 22s, switches to diagonal crisscross in Phase 4!)
+        if (game.elapsedSec >= 22) {
           game.nextLaserTimer -= dt;
           if (game.nextLaserTimer <= 0) {
             if (phase.num === 4) {
@@ -635,9 +919,27 @@
               game.nextLaserTimer = Math.max(0.65, 1.45 - (game.elapsedSec - 38) * 0.02);
             } else {
               spawnLaser(false);
-              if (game.elapsedSec >= 22 && Math.random() < 0.55) spawnLaser(false);
-              game.nextLaserTimer = Math.max(1.2, 4.8 - game.elapsedSec * 0.075);
+              if (Math.random() < 0.6) spawnLaser(false);
+              game.nextLaserTimer = Math.max(1.1, 3.0 - (game.elapsedSec - 22) * 0.08);
             }
+          }
+        }
+
+        // Phase 3 Storm Tornadoes (🌪️ พายุหมุน)
+        if (phase.num === 3) {
+          game.nextStormTimer -= dt;
+          if (game.nextStormTimer <= 0 && game.storms.length < 4) {
+            const fromLeft = Math.random() < 0.5;
+            const sy = 50 + Math.random() * (WORLD_H - 100);
+            game.storms.push({
+              x: fromLeft ? -30 : WORLD_W + 30,
+              y: sy,
+              vx: (fromLeft ? 1 : -1) * (110 + Math.random() * 65),
+              vy: (Math.random() - 0.5) * 60,
+              r: 26,
+              spin: 0
+            });
+            game.nextStormTimer = 2.0;
           }
         }
 
@@ -796,6 +1098,35 @@
             game.grazeCount += 1;
             playGrazeSfx();
             game.floatingTexts.push({ x: game.player.x, y: game.player.y - 18, text: 'GRAZE +5 🪙', color: '#e879f9', alpha: 1 });
+          }
+        }
+
+        // Update Storm Tornadoes (🌪️)
+        for (let i = game.storms.length - 1; i >= 0; i--) {
+          const st = game.storms[i];
+          st.spin += dt * 10;
+          st.x += st.vx * dt;
+          st.y += st.vy * dt + Math.sin(st.spin * 0.4) * 40 * dt;
+
+          if (st.x < -60 || st.x > WORLD_W + 60 || st.y < -60 || st.y > WORLD_H + 60) {
+            game.storms.splice(i, 1);
+            continue;
+          }
+
+          const dx = st.x - game.player.x;
+          const dy = st.y - game.player.y;
+          const dist = Math.hypot(dx, dy);
+
+          // Gentle wind pull if near tornado outer wind ring
+          if (dist < st.r * 3.2 && dist > 1) {
+            const pull = (1 - dist / (st.r * 3.2)) * 75 * dt;
+            game.player.x += (dx / dist) * pull;
+            game.player.y += (dy / dist) * pull;
+          }
+
+          if (dist < st.r * 0.72 + game.player.hitR) {
+            triggerGameOver();
+            return;
           }
         }
 
@@ -989,8 +1320,8 @@
           ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(WORLD_W, y); ctx.stroke();
         }
 
-        // Draw Touhou emitter orb at top center when Phase >= 2
-        if (game.running && game.elapsedSec >= 10) {
+        // Draw Touhou emitter orb at top center when Phase >= 3
+        if (game.running && game.elapsedSec >= 22) {
           ctx.save();
           ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
           ctx.beginPath();
@@ -1002,6 +1333,104 @@
           ctx.fillText('🌀', WORLD_W / 2, 48);
           ctx.restore();
         }
+
+        // Draw Phase 1 Box-Splitting Dimension Rifts & Telegraph
+        if (game.slasher && game.slasher.state === 'charge_split') {
+          const sl = game.slasher;
+          ctx.save();
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+          ctx.setLineDash([10, 6]);
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(sl.splitX1, sl.splitY1);
+          ctx.lineTo(sl.splitX2, sl.splitY2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        game.rifts.forEach(rf => {
+          ctx.save();
+          const ratio = Math.max(0, rf.life / rf.maxLife);
+          const gap = rf.activeTime > 0 ? 12 : 5 * ratio;
+          // Bright dark/void split gap separating the arena box
+          ctx.strokeStyle = '#020617';
+          ctx.lineWidth = gap + 6;
+          ctx.beginPath();
+          ctx.moveTo(rf.x1, rf.y1);
+          ctx.lineTo(rf.x2, rf.y2);
+          ctx.stroke();
+
+          // Glowing cyan slash edge
+          ctx.strokeStyle = rf.activeTime > 0 ? '#ffffff' : `rgba(56, 189, 248, ${ratio})`;
+          ctx.lineWidth = rf.activeTime > 0 ? 6 : 2.5;
+          ctx.shadowColor = '#38bdf8';
+          ctx.shadowBlur = 16;
+          ctx.beginPath();
+          ctx.moveTo(rf.x1, rf.y1);
+          ctx.lineTo(rf.x2, rf.y2);
+          ctx.stroke();
+          ctx.restore();
+        });
+
+        // Draw Cool Swordmaster Character (Phase 1 Boss)
+        if (game.slasher) {
+          const sl = game.slasher;
+          ctx.save();
+          ctx.translate(sl.x, sl.y);
+          // Aura ring
+          ctx.fillStyle = sl.state === 'rapid_slashes' ? 'rgba(244, 63, 94, 0.25)' : 'rgba(56, 189, 248, 0.22)';
+          ctx.beginPath();
+          ctx.arc(0, 0, 28, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Dark cloak & hood silhouette
+          ctx.fillStyle = '#0f172a';
+          ctx.strokeStyle = sl.state === 'rapid_slashes' ? '#f43f5e' : '#38bdf8';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(0, -22);
+          ctx.lineTo(18, 16);
+          ctx.lineTo(-18, 16);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Glowing anime visor eyes
+          ctx.fillStyle = sl.state === 'rapid_slashes' ? '#fb7185' : '#38bdf8';
+          ctx.fillRect(-7, -8, 5, 3);
+          ctx.fillRect(2, -8, 5, 3);
+
+          // Katana blade
+          ctx.strokeStyle = '#e2e8f0';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(-14, 6);
+          ctx.lineTo(24, -18);
+          ctx.stroke();
+
+          ctx.restore();
+        }
+
+        // Draw Rapid-Fire Crescent Slash Waves
+        game.slashWaves.forEach(sw => {
+          ctx.save();
+          ctx.translate(sw.x, sw.y);
+          ctx.rotate(sw.angle);
+          ctx.strokeStyle = '#fb7185';
+          ctx.lineWidth = 4.5;
+          ctx.shadowColor = '#f43f5e';
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.arc(-4, 0, sw.r, -Math.PI * 0.42, Math.PI * 0.42);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(-4, 0, sw.r - 2, -Math.PI * 0.35, Math.PI * 0.35);
+          ctx.stroke();
+          ctx.restore();
+        });
 
         // Draw Warning Lasers (Horizontal, Vertical & Phase 4 Diagonal Crisscross Lines)
         game.lasers.forEach(l => {
@@ -1052,6 +1481,48 @@
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText('🪙', c.x, c.y + 1);
+          ctx.restore();
+        });
+
+        // Phase 3 Wind Gust Streaks across background
+        if (game.running && game.elapsedSec >= 22 && game.elapsedSec < 38) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+          ctx.lineWidth = 2;
+          for (let w = 0; w < 6; w++) {
+            const wy = ((w * 83 + game.elapsedSec * 90) % WORLD_H);
+            const wx = ((game.elapsedSec * 420 + w * 150) % (WORLD_W + 120)) - 60;
+            ctx.beginPath();
+            ctx.moveTo(wx, wy);
+            ctx.lineTo(wx + 75, wy + 8);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Draw Storm Tornadoes (🌪️)
+        game.storms.forEach(st => {
+          ctx.save();
+          ctx.translate(st.x, st.y);
+          // Outer wind suction ring
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+          ctx.setLineDash([6, 6]);
+          ctx.lineWidth = 2;
+          ctx.rotate(st.spin * 0.3);
+          ctx.beginPath();
+          ctx.arc(0, 0, st.r * 1.4, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = 'rgba(14, 165, 233, 0.22)';
+          ctx.beginPath();
+          ctx.arc(0, 0, st.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.font = '32px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('🌪️', 0, 2);
           ctx.restore();
         });
 
@@ -1297,6 +1768,11 @@
       muteBtn.addEventListener('click', () => {
         isMuted = !isMuted;
         muteIcon.textContent = isMuted ? '🔇' : '🔊';
+        if (isMuted) {
+          stopBgm();
+        } else if (game.running) {
+          startBgm();
+        }
       });
 
       window.onload = function () {
