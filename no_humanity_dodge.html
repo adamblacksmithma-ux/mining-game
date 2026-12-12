@@ -56,6 +56,11 @@
           <span id="headerPlayerName" class="font-bold text-white truncate">ตั้งชื่อ</span>
         </button>
 
+        <div id="quotaBadge" class="px-2.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center gap-1 text-[11px]" title="จำนวนครั้งที่เล่นได้ (รีเซ็ตใน 8 ชั่วโมง)">
+          <span>⚡</span>
+          <span id="quotaHeaderEl" class="font-extrabold mono text-emerald-300">10/10</span>
+        </div>
+
         <div class="px-2.5 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center gap-1 text-[11px]">
           <span>🏆</span>
           <span id="bestTimeEl" class="font-extrabold mono text-amber-400">0.00s</span>
@@ -118,6 +123,10 @@
 
             </div>
 
+            <div id="startCooldownBox" class="text-xs px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-emerald-300 font-medium">
+              ⚡ เหลือสิทธิ์เล่น <span id="startQuotaCount" class="font-bold mono">10/10</span> ครั้ง (คูลดาวน์ 8 ชม.)
+            </div>
+
             <button id="startBtn" type="button" disabled class="w-full py-3 rounded-xl bg-gradient-to-r from-fuchsia-500 to-rose-500 hover:from-fuchsia-400 hover:to-rose-400 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm shadow-lg transition">
               🚀 เข้าสู่สมรภูมิกระสุน!
             </button>
@@ -153,7 +162,10 @@
             </div>
 
             <div class="grid grid-cols-2 gap-2">
-              <button id="playAgainBtn" type="button" class="col-span-2 py-2.5 rounded-xl bg-gradient-to-r from-fuchsia-500 to-rose-500 hover:from-fuchsia-400 hover:to-rose-400 text-white font-bold text-sm shadow-lg transition">
+              <div id="goCooldownBox" class="col-span-2 text-xs px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-300">
+                ⚡ เหลือสิทธิ์เล่นอีก <strong id="goQuotaCount" class="text-emerald-400 mono">9/10</strong> ครั้ง
+              </div>
+              <button id="playAgainBtn" type="button" class="col-span-2 py-2.5 rounded-xl bg-gradient-to-r from-fuchsia-500 to-rose-500 hover:from-fuchsia-400 hover:to-rose-400 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm shadow-lg transition">
                 🔄 เล่นใหม่อีกรอบ
               </button>
               <button id="manualDiscordBtn" type="button" class="py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition">
@@ -413,6 +425,10 @@
       const headerPlayerName = document.getElementById('headerPlayerName');
       const changeNameBtn = document.getElementById('changeNameBtn');
       const bestTimeEl = document.getElementById('bestTimeEl');
+      const quotaBadge = document.getElementById('quotaBadge');
+      const quotaHeaderEl = document.getElementById('quotaHeaderEl');
+      const startCooldownBox = document.getElementById('startCooldownBox');
+      const goCooldownBox = document.getElementById('goCooldownBox');
       const controlModeBtn = document.getElementById('controlModeBtn');
       const muteBtn = document.getElementById('muteBtn');
       const muteIcon = document.getElementById('muteIcon');
@@ -459,6 +475,85 @@
       // --- PERSISTENCE ---
       let playerName = '';
       let bestTime = 0;
+
+      // --- 10 PLAYS PER 8 HOURS COOLDOWN SYSTEM ---
+      const MAX_PLAYS = 10;
+      const COOLDOWN_MS = 8 * 60 * 60 * 1000; // 8 hours
+      let playTimestampsMemory = [];
+
+      function getValidPlayTimestamps() {
+        const now = Date.now();
+        let arr = playTimestampsMemory;
+        try {
+          const raw = localStorage.getItem('nh_play_timestamps');
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) arr = parsed;
+          }
+        } catch (e) {}
+        const valid = arr.filter(ts => typeof ts === 'number' && (now - ts) < COOLDOWN_MS).sort((a, b) => a - b);
+        playTimestampsMemory = valid;
+        try { localStorage.setItem('nh_play_timestamps', JSON.stringify(valid)); } catch (e) {}
+        return valid;
+      }
+
+      function consumeOnePlay() {
+        const valid = getValidPlayTimestamps();
+        if (valid.length >= MAX_PLAYS) return false;
+        valid.push(Date.now());
+        playTimestampsMemory = valid;
+        try { localStorage.setItem('nh_play_timestamps', JSON.stringify(valid)); } catch (e) {}
+        updateQuotaUI();
+        return true;
+      }
+
+      function formatCountdown(ms) {
+        const totalSec = Math.max(0, Math.ceil(ms / 1000));
+        const h = Math.floor(totalSec / 3600);
+        const m = Math.floor((totalSec % 3600) / 60);
+        const sec = totalSec % 60;
+        return `${String(h).padStart(2, '0')} ชม. ${String(m).padStart(2, '0')} นาที ${String(sec).padStart(2, '0')} วิ`;
+      }
+
+      function updateQuotaUI() {
+        const valid = getValidPlayTimestamps();
+        const remaining = Math.max(0, MAX_PLAYS - valid.length);
+        const hasName = (playerNameInput.value || '').trim().length > 0;
+
+        quotaHeaderEl.textContent = `${remaining}/${MAX_PLAYS}`;
+        if (remaining > 0) {
+          quotaBadge.className = 'px-2.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center gap-1 text-[11px]';
+          quotaHeaderEl.className = 'font-extrabold mono text-emerald-300';
+
+          startCooldownBox.className = 'text-xs px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-emerald-300 font-medium';
+          startCooldownBox.innerHTML = `⚡ เหลือสิทธิ์เล่น <span class="font-bold mono">${remaining}/${MAX_PLAYS}</span> ครั้ง (คูลดาวน์ 8 ชม.)`;
+
+          goCooldownBox.className = 'col-span-2 text-xs px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-300';
+          goCooldownBox.innerHTML = `⚡ เหลือสิทธิ์เล่นอีก <strong class="text-emerald-400 mono">${remaining}/${MAX_PLAYS}</strong> ครั้ง`;
+
+          startBtn.disabled = !hasName;
+          playAgainBtn.disabled = false;
+          playAgainBtn.textContent = '🔄 เล่นใหม่อีกรอบ';
+        } else {
+          const waitMs = (valid[0] + COOLDOWN_MS) - Date.now();
+          const cdStr = formatCountdown(waitMs);
+
+          quotaBadge.className = 'px-2.5 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/40 flex items-center gap-1 text-[11px]';
+          quotaHeaderEl.className = 'font-extrabold mono text-rose-300';
+
+          startCooldownBox.className = 'text-xs px-3 py-2 rounded-xl bg-rose-950/50 border border-rose-500/40 text-rose-300 font-medium';
+          startCooldownBox.innerHTML = `⏳ ใช้สิทธิ์ครบ 10 ครั้งแล้ว! รออีก <span class="font-bold mono">${cdStr}</span>`;
+
+          goCooldownBox.className = 'col-span-2 text-xs px-3 py-1.5 rounded-xl bg-rose-950/50 border border-rose-500/40 text-rose-300';
+          goCooldownBox.innerHTML = `⏳ ครบ 10 ครั้งแล้ว รอคูลดาวน์อีก <strong class="mono">${cdStr}</strong>`;
+
+          startBtn.disabled = true;
+          playAgainBtn.disabled = true;
+          playAgainBtn.textContent = '⏳ ติดคูลดาวน์ 8 ชั่วโมง';
+        }
+      }
+
+      setInterval(updateQuotaUI, 1000);
       const selectedDiff = 'normal';
       const DIFF_CONFIG = {
         normal: { label: 'ปกติ', mult: 1.0, rate: 1.0, speed: 1.0 }
@@ -665,6 +760,11 @@
 
       function startRun() {
         if (!(playerName || '').trim()) { startOverlay.classList.remove('hidden'); playerNameInput.focus(); return; }
+        if (!consumeOnePlay()) {
+          updateQuotaUI();
+          showToast('เล่นครบ 10 ครั้งแล้ว กรุณารอคูลดาวน์ 8 ชั่วโมงครับ', '⏳', true);
+          return;
+        }
         ensureAudio();
         startBgm();
         syncCanvasSize();
@@ -1723,8 +1823,8 @@
 
       playerNameInput.addEventListener('input', function () {
         const hasVal = (playerNameInput.value || '').trim().length > 0;
-        startBtn.disabled = !hasVal;
         if (hasVal) nameErr.classList.add('hidden');
+        updateQuotaUI();
       });
 
       function handleStartClick() {
@@ -1776,6 +1876,7 @@
       });
 
       window.onload = function () {
+        updateQuotaUI();
         requestAnimationFrame(loop);
       };
     })();
